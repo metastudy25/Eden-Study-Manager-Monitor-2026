@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EDEN_MAP - 관리자 모니터</title>
+  <style>
+    :root { --primary:#1a237e; --accent:#e65100; --success:#2e7d32; --warn:#f57f17; --danger:#c62828; --border:#e0e0e0; --bg:#f0f2f5; }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:-apple-system,'Noto Sans KR','Apple SD Gothic Neo',sans-serif; background:var(--bg); color:#1a1a2e; min-height:100vh; }
+
+    /* Login */
+    #loginWrap { position:fixed; inset:0; background:var(--primary); display:flex; align-items:center; justify-content:center; z-index:999; }
+    .login-box { background:white; border-radius:16px; padding:32px; width:340px; text-align:center; }
+    .login-logo { font-size:28px; font-weight:900; color:var(--primary); margin-bottom:6px; }
+    .login-sub { font-size:13px; color:#666; margin-bottom:24px; }
+    .login-box input { width:100%; padding:12px 14px; border:1px solid var(--border); border-radius:8px; font-size:15px; margin-bottom:12px; font-family:inherit; }
+    .login-box input:focus { outline:none; border-color:var(--primary); }
+    .login-btn { width:100%; background:var(--primary); color:white; border:none; border-radius:8px; padding:14px; font-size:16px; font-weight:700; cursor:pointer; font-family:inherit; }
+    .login-btn:hover { filter:brightness(.9); }
+    .login-err { color:var(--danger); font-size:13px; margin-top:8px; }
+
+    /* Layout */
+    .topbar { background:var(--primary); color:white; padding:12px 20px; display:flex; justify-content:space-between; align-items:center; position:sticky; top:0; z-index:50; }
+    .topbar-title { font-size:18px; font-weight:900; }
+    .topbar-admin { font-size:13px; opacity:.8; }
+    .logout-btn { background:rgba(255,255,255,.15); color:white; border:none; border-radius:6px; padding:6px 12px; cursor:pointer; font-size:13px; }
+    .logout-btn:hover { background:rgba(255,255,255,.25); }
+
+    .content { padding:20px; max-width:1200px; margin:0 auto; }
+
+    /* Stats bar */
+    .stats-row { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:20px; }
+    .stat-card { background:white; border-radius:12px; padding:14px 16px; box-shadow:0 1px 4px rgba(0,0,0,.08); }
+    .stat-val { font-size:28px; font-weight:900; color:var(--primary); }
+    .stat-lbl { font-size:12px; color:#666; margin-top:2px; }
+
+    /* Filter/Search */
+    .filter-row { display:flex; gap:10px; margin-bottom:16px; flex-wrap:wrap; }
+    .filter-row input, .filter-row select {
+      padding:8px 12px; border:1px solid var(--border); border-radius:8px; font-size:14px; font-family:inherit;
+      background:white;
+    }
+    .filter-row input:focus, .filter-row select:focus { outline:none; border-color:var(--primary); }
+    .search-box { flex:1; min-width:180px; }
+
+    /* Student grid */
+    .student-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(320px,1fr)); gap:14px; }
+    .student-card {
+      background:white; border-radius:12px; padding:16px; box-shadow:0 1px 4px rgba(0,0,0,.08);
+      cursor:pointer; transition:box-shadow .2s, transform .1s; border-left:5px solid;
+    }
+    .student-card:hover { box-shadow:0 4px 12px rgba(0,0,0,.15); transform:translateY(-1px); }
+    .sc-top { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:10px; }
+    .sc-info .sc-name { font-size:17px; font-weight:800; }
+    .sc-info .sc-seat { font-size:12px; color:#666; margin-top:2px; }
+    .sc-dday { font-size:22px; font-weight:900; }
+    .sc-exam { font-size:11px; color:#666; margin-top:2px; text-align:right; }
+
+    .sc-prog { margin-bottom:10px; }
+    .sc-prog-row { display:flex; justify-content:space-between; font-size:12px; color:#666; margin-bottom:3px; }
+    .sc-prog-bg { height:8px; background:#f0f0f0; border-radius:4px; overflow:hidden; }
+    .sc-prog-fill { height:100%; border-radius:4px; transition:width .5s; }
+
+    .sc-days { display:flex; gap:4px; flex-wrap:wrap; margin-top:8px; }
+    .sc-day { font-size:10px; padding:2px 6px; border-radius:8px; }
+
+    .sc-link { display:block; margin-top:10px; font-size:12px; color:var(--primary); text-decoration:none; padding:6px 10px; background:#f0f3ff; border-radius:6px; text-align:center; }
+    .sc-link:hover { background:#e3e8ff; }
+
+    /* Detail modal */
+    #modal { position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:100; display:none; overflow-y:auto; }
+    #modal.show { display:flex; align-items:flex-start; justify-content:center; padding:20px; }
+    .modal-box { background:white; border-radius:16px; width:100%; max-width:700px; margin:auto; overflow:hidden; }
+    .modal-hdr { background:var(--primary); color:white; padding:16px 20px; display:flex; justify-content:space-between; align-items:center; }
+    .modal-title { font-size:18px; font-weight:800; }
+    .modal-close { background:none; border:none; color:white; font-size:24px; cursor:pointer; line-height:1; }
+    .modal-body { padding:20px; }
+
+    .detail-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; margin-bottom:16px; }
+    .detail-item { background:#f8f9fa; border-radius:8px; padding:10px 12px; }
+    .detail-item .dlbl { font-size:11px; color:#666; }
+    .detail-item .dval { font-size:16px; font-weight:700; margin-top:2px; }
+
+    .day-table { width:100%; border-collapse:collapse; font-size:13px; }
+    .day-table th { background:var(--primary); color:white; padding:8px 10px; text-align:left; }
+    .day-table td { padding:8px 10px; border-bottom:1px solid var(--border); vertical-align:top; }
+    .day-table tr:hover td { background:#f8f9fa; }
+    .day-table tr.today-row td { background:#fff9e6; font-weight:600; }
+
+    .badge { display:inline-block; padding:2px 8px; border-radius:10px; font-size:11px; font-weight:600; }
+    .badge-done { background:#e8f5e9; color:#2e7d32; }
+    .badge-part { background:#fff3e0; color:#e65100; }
+    .badge-miss { background:#fce4ec; color:#c62828; }
+    .badge-future { background:#f5f5f5; color:#9e9e9e; }
+
+    .tag { display:inline-block; padding:2px 8px; border-radius:8px; font-size:11px; margin:2px; }
+    .chk-tag { cursor:pointer; user-select:none; display:inline-flex; align-items:center; gap:4px; transition:filter 0.1s; }
+    .chk-tag:hover { filter:brightness(0.95); }
+    .chk-tag .chk-box { font-size:13px; line-height:1; }
+
+    /* Empty */
+    .empty { text-align:center; padding:60px 20px; color:#9e9e9e; }
+    .empty-ico { font-size:52px; margin-bottom:16px; }
+
+    /* Loading */
+    .loading { text-align:center; padding:40px; color:#666; }
+
+    /* Refresh */
+    .refresh-btn { background:white; border:1px solid var(--border); border-radius:8px; padding:8px 14px; cursor:pointer; font-size:13px; }
+    .refresh-btn:hover { background:#f0f0f0; }
+
+    @media (max-width:600px) {
+      .stats-row { grid-template-columns:repeat(2,1fr); }
+      .student-grid { grid-template-columns:1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- Login -->
+<div id="loginWrap">
+  <div class="login-box">
+    <div class="login-logo">EDEN_MAP</div>
+    <div class="login-sub">관리자 모니터링 대시보드</div>
+    <input type="text" id="loginId" placeholder="관리 ID 입력 (예: EDEN2026)" autocomplete="off" />
+    <button class="login-btn" onclick="login()">로그인</button>
+    <div class="login-err" id="loginErr"></div>
+  </div>
+</div>
+
+<!-- Main -->
+<div id="mainWrap" style="display:none">
+  <div class="topbar">
+    <div class="topbar-title">📊 EDEN_MAP 학습 모니터</div>
+    <div style="display:flex;align-items:center;gap:12px">
+      <span class="topbar-admin" id="topAdminId">관리자: --</span>
+      <button class="logout-btn" onclick="logout()">로그아웃</button>
+    </div>
+  </div>
+
+  <div class="content">
+    <!-- Stats -->
+    <div class="stats-row">
+      <div class="stat-card"><div class="stat-val" id="sTotalStudents">0</div><div class="stat-lbl">전체 학생</div></div>
+      <div class="stat-card"><div class="stat-val" id="sTodayDone" style="color:var(--success)">0</div><div class="stat-lbl">오늘 완료</div></div>
+      <div class="stat-card"><div class="stat-val" id="sTodayPart" style="color:var(--warn)">0</div><div class="stat-lbl">오늘 진행중</div></div>
+      <div class="stat-card"><div class="stat-val" id="sTodayNone" style="color:var(--danger)">0</div><div class="stat-lbl">오늘 미시작</div></div>
+    </div>
+
+    <!-- Filter -->
+    <div class="filter-row">
+      <input class="search-box" type="text" id="searchBox" placeholder="학생 이름/좌석 검색..." oninput="filterStudents()" />
+      <select id="sortSel" onchange="filterStudents()">
+        <option value="name">이름순</option>
+        <option value="seat">좌석순</option>
+        <option value="dday">D-day순</option>
+        <option value="today">오늘 진도순</option>
+      </select>
+      <button class="refresh-btn" onclick="loadStudents()">🔄 새로고침</button>
+    </div>
+
+    <div id="studentGrid" class="student-grid"></div>
+  </div>
+</div>
+
+<!-- Detail Modal -->
+<div id="modal">
+  <div class="modal-box">
+    <div class="modal-hdr">
+      <span class="modal-title" id="modalTitle">학생 상세</span>
+      <button class="modal-close" onclick="closeModal()">×</button>
+    </div>
+    <div class="modal-body" id="modalBody"></div>
+  </div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+import { getFirestore, collection, query, where, getDocs, onSnapshot, doc, updateDoc } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+// ============================================================
+//  ★★★ FIREBASE 설정 (index.html과 동일하게 입력) ★★★
+// ============================================================
+const firebaseConfig = {
+  apiKey: "AIzaSyDY_LUPHpoVM0F12luHS3qofWQpg6rhXgI",
+  authDomain: "eden-planner-2601.firebaseapp.com",
+  projectId: "eden-planner-2601",
+  storageBucket: "eden-planner-2601.firebasestorage.app",
+  messagingSenderId: "533522124810",
+  appId: "1:533522124810:web:268216dd2a842312e80ff3",
+  measurementId: "G-4EX6DW1PRP"
+};
+// ============================================================
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+const COLORS = ['#1565c0','#c62828','#2e7d32','#f57f17','#6a1b9a','#00838f','#558b2f','#ad1457'];
+const DAYS_KO = ['일','월','화','수','목','금','토'];
+
+let adminId = '';
+let allStudents = []; // { id, data }
+let unsubscribes = [];
+
+const fmt = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const fmtKo = d => `${d.getMonth()+1}월 ${d.getDate()}일 (${DAYS_KO[d.getDay()]})`;
+const todayStr = fmt(new Date());
+
+function dday(exam) {
+  if (!exam) return '';
+  const diff = Math.ceil((new Date(exam+'T00:00:00') - new Date(todayStr+'T00:00:00')) / 86400000);
+  return diff > 0 ? `D-${diff}` : diff === 0 ? 'D-Day' : `D+${Math.abs(diff)}`;
+}
+
+// ===== ALGORITHM =====
+function itemsForDate(subj, dateStr) {
+  const target = new Date(dateStr+'T00:00:00');
+  const start  = new Date(subj.subStart+'T00:00:00');
+  const end    = new Date(subj.subEnd+'T00:00:00');
+  if (target < start || target > end) return null;
+  const rate = subj.rates[target.getDay()]||0;
+  if (!rate) return null;
+  const total = subj.endNo - subj.startNo + 1;
+  let tw=0, rw=0;
+  const d1=new Date(start);
+  while(d1<=end){tw+=subj.rates[d1.getDay()]||0;d1.setDate(d1.getDate()+1);}
+  if(!tw)return null;
+  const d2=new Date(start);
+  while(d2<target){rw+=subj.rates[d2.getDay()]||0;d2.setDate(d2.getDate()+1);}
+  const from=subj.startNo+Math.round(rw/tw*total);
+  const to=Math.min(subj.startNo+Math.round((rw+rate)/tw*total)-1,subj.endNo);
+  if(from>subj.endNo)return null;
+  return{from,to:Math.max(from,to),unit:subj.unit||'강'};
+}
+
+function tasksForDate(student, dateStr) {
+  if(!student.subjects)return[];
+  return student.subjects.flatMap((s,i)=>{
+    const it=itemsForDate(s,dateStr);
+    if(!it)return[];
+    return[{key:`${s.id||i}_${dateStr}`,name:s.name,...it,ci:i}];
+  });
+}
+
+function todayProgress(student) {
+  const tasks = tasksForDate(student, todayStr);
+  if(!tasks.length) return { total:0, done:0, pct:0 };
+  const ci = student.checkIns||{};
+  const done = tasks.filter(t=>ci[todayStr]?.[t.key]).length;
+  return { total:tasks.length, done, pct: Math.round(done/tasks.length*100) };
+}
+
+// ===== LOGIN =====
+window.login = function() {
+  const id = document.getElementById('loginId').value.trim();
+  if (!id) { document.getElementById('loginErr').textContent='ID를 입력하세요'; return; }
+  adminId = id;
+  document.getElementById('loginWrap').style.display = 'none';
+  document.getElementById('mainWrap').style.display = 'block';
+  document.getElementById('topAdminId').textContent = `관리자: ${adminId}`;
+  loadStudents();
+};
+
+document.getElementById('loginId').addEventListener('keydown', e => { if(e.key==='Enter') window.login(); });
+
+window.logout = function() {
+  unsubscribes.forEach(u=>u());
+  unsubscribes=[];
+  allStudents=[];
+  adminId='';
+  document.getElementById('loginId').value='';
+  document.getElementById('loginErr').textContent='';
+  document.getElementById('mainWrap').style.display='none';
+  document.getElementById('loginWrap').style.display='flex';
+};
+
+// ===== LOAD STUDENTS =====
+window.loadStudents = async function() {
+  document.getElementById('studentGrid').innerHTML = `<div class="loading">학생 데이터 불러오는 중...</div>`;
+  unsubscribes.forEach(u=>u());
+  unsubscribes=[];
+  allStudents=[];
+
+  try {
+    const q = query(collection(db,'EDEN_MAP_EXAM'), where('config.adminId','==',adminId));
+    const snap = await getDocs(q);
+
+    if(snap.empty) {
+      document.getElementById('studentGrid').innerHTML = `
+        <div class="empty" style="grid-column:1/-1">
+          <div class="empty-ico">🔍</div>
+          <p style="font-size:16px;margin-bottom:8px">등록된 학생이 없습니다</p>
+          <p style="font-size:13px;color:#aaa">관리 ID: <strong>${adminId}</strong>로 저장된 학생을 찾을 수 없습니다<br>index.html에서 학생 플랜을 먼저 저장해주세요</p>
+        </div>`;
+      updateStats();
+      return;
+    }
+
+    snap.forEach(docSnap => {
+      const studentRef = { id: docSnap.id, data: docSnap.data() };
+      allStudents.push(studentRef);
+
+      // Real-time listener for each student
+      const unsub = onSnapshot(doc(db,'EDEN_MAP_EXAM',docSnap.id), snap2 => {
+        const idx = allStudents.findIndex(s=>s.id===docSnap.id);
+        if(idx >= 0) allStudents[idx].data = snap2.data();
+        filterStudents();
+        updateStats();
+      });
+      unsubscribes.push(unsub);
+    });
+
+    filterStudents();
+    updateStats();
+  } catch(e) {
+    console.error(e);
+    document.getElementById('studentGrid').innerHTML = `<div class="loading">오류: ${e.message}</div>`;
+  }
+};
+
+function updateStats() {
+  const total = allStudents.length;
+  let done=0, part=0, none=0;
+  allStudents.forEach(({data:d}) => {
+    const p = todayProgress(d);
+    if(!p.total) return;
+    if(p.pct===100) done++;
+    else if(p.pct>0) part++;
+    else none++;
+  });
+  document.getElementById('sTotalStudents').textContent = total;
+  document.getElementById('sTodayDone').textContent = done;
+  document.getElementById('sTodayPart').textContent = part;
+  document.getElementById('sTodayNone').textContent = none;
+}
+
+window.filterStudents = function() {
+  const search = document.getElementById('searchBox').value.toLowerCase();
+  const sort = document.getElementById('sortSel').value;
+
+  let list = allStudents.filter(({id,data:d}) => {
+    const name = (d.config?.name||'').toLowerCase();
+    const seat = (d.config?.seat||'').toLowerCase();
+    return !search || name.includes(search) || seat.includes(search) || id.toLowerCase().includes(search);
+  });
+
+  list.sort((a,b) => {
+    const ac=a.data.config||{}, bc=b.data.config||{};
+    if(sort==='name') return (ac.name||'').localeCompare(bc.name||'');
+    if(sort==='seat') return (ac.seat||'').localeCompare(bc.seat||'');
+    if(sort==='dday') {
+      const da=ac.examDate?Math.ceil((new Date(ac.examDate)-new Date())/86400000):9999;
+      const db2=bc.examDate?Math.ceil((new Date(bc.examDate)-new Date())/86400000):9999;
+      return da-db2;
+    }
+    if(sort==='today') return todayProgress(bc).pct - todayProgress(ac).pct;
+    return 0;
+  });
+
+  renderGrid(list);
+};
+
+function renderGrid(list) {
+  if(!list.length) {
+    document.getElementById('studentGrid').innerHTML = `<div class="empty" style="grid-column:1/-1"><div class="empty-ico">🔍</div><p>검색 결과가 없습니다</p></div>`;
+    return;
+  }
+
+  document.getElementById('studentGrid').innerHTML = list.map(({id,data:d}) => {
+    const cfg = d.config||{};
+    const prog = todayProgress(d);
+    const dd = dday(cfg.examDate);
+    const ddNum = cfg.examDate ? Math.ceil((new Date(cfg.examDate+'T00:00:00')-new Date(todayStr+'T00:00:00'))/86400000) : null;
+    const progColor = prog.pct===100 ? '#2e7d32' : prog.pct>0 ? '#f57f17' : '#e53935';
+    const borderColor = ddNum===null ? '#9e9e9e' : ddNum<=7 ? '#c62828' : ddNum<=14 ? '#f57f17' : '#1a237e';
+
+    // Last 7 days mini progress
+    const last7 = [];
+    for(let i=6;i>=0;i--) {
+      const d2=new Date(); d2.setDate(d2.getDate()-i);
+      const ds=fmt(d2);
+      const tasks=tasksForDate(d,ds);
+      if(!tasks.length){last7.push({ds,status:'none'});continue;}
+      const done=tasks.filter(t=>d.checkIns?.[ds]?.[t.key]).length;
+      last7.push({ds,status:done===tasks.length?'done':done>0?'part':'miss'});
+    }
+
+    const studentUrl = `${location.origin}${location.pathname.replace('monitor.html','').replace(/\/$/,'')+'/'}student.html?id=${encodeURIComponent(id)}`;
+
+    return `<div class="student-card" style="border-color:${borderColor}" onclick="openDetail('${id}')">
+      <div class="sc-top">
+        <div class="sc-info">
+          <div class="sc-name">${cfg.name||'이름없음'}</div>
+          <div class="sc-seat">좌석 ${cfg.seat||'-'} · ${id}</div>
+        </div>
+        <div>
+          <div class="sc-dday" style="color:${borderColor}">${dd||'--'}</div>
+          <div class="sc-exam">${cfg.examDate||'--'}</div>
+        </div>
+      </div>
+
+      <div class="sc-prog">
+        <div class="sc-prog-row">
+          <span>오늘 진도</span>
+          <span style="color:${progColor};font-weight:700">${prog.total?`${prog.done}/${prog.total} (${prog.pct}%)`:'계획 없음'}</span>
+        </div>
+        ${prog.total ? `<div class="sc-prog-bg"><div class="sc-prog-fill" style="width:${prog.pct}%;background:${progColor}"></div></div>` : ''}
+      </div>
+
+      <div class="sc-days">
+        ${last7.map(({ds,status}) => {
+          const d2=new Date(ds+'T00:00:00');
+          const bg=status==='done'?'#e8f5e9':status==='part'?'#fff3e0':status==='miss'?'#fce4ec':'#f5f5f5';
+          const col=status==='done'?'#2e7d32':status==='part'?'#e65100':status==='miss'?'#c62828':'#9e9e9e';
+          return `<span class="sc-day" style="background:${bg};color:${col}">${d2.getMonth()+1}/${d2.getDate()}(${DAYS_KO[d2.getDay()]})</span>`;
+        }).join('')}
+      </div>
+
+      <a class="sc-link" href="${studentUrl}" target="_blank" onclick="event.stopPropagation()">📱 학생 앱 열기</a>
+    </div>`;
+  }).join('');
+}
+
+// ===== DETAIL MODAL =====
+window.openDetail = function(studentDocId) {
+  const student = allStudents.find(s=>s.id===studentDocId);
+  if(!student) return;
+  const {data:d} = student;
+  const cfg = d.config||{};
+
+  document.getElementById('modalTitle').textContent = `${cfg.name||'학생'} 상세 학습 기록`;
+
+  const start = cfg.startDate ? new Date(cfg.startDate+'T00:00:00') : new Date();
+  const examDate = cfg.examDate ? new Date(cfg.examDate+'T00:00:00') : new Date();
+  const now = new Date();
+  const end = now < examDate ? now : examDate;
+
+  // Build day-by-day table
+  const rows = [];
+  for(const dc = new Date(start); dc <= end; dc.setDate(dc.getDate()+1)) {
+    const ds = fmt(new Date(dc));
+    const tasks = tasksForDate(d, ds);
+    if(tasks.length) rows.push({ds, d2:new Date(dc), tasks});
+  }
+  rows.reverse();
+
+  const totalDays = rows.length;
+  const completedDays = rows.filter(({ds,tasks}) => tasks.every(t=>d.checkIns?.[ds]?.[t.key])).length;
+  const overallPct = totalDays ? Math.round(completedDays/totalDays*100) : 0;
+
+  const dd = dday(cfg.examDate);
+  const ddNum = cfg.examDate ? Math.ceil((new Date(cfg.examDate+'T00:00:00')-new Date(todayStr+'T00:00:00'))/86400000) : null;
+
+  document.getElementById('modalBody').innerHTML = `
+    <div class="detail-grid">
+      <div class="detail-item"><div class="dlbl">학생명</div><div class="dval">${cfg.name||'-'}</div></div>
+      <div class="detail-item"><div class="dlbl">좌석</div><div class="dval">${cfg.seat||'-'}</div></div>
+      <div class="detail-item"><div class="dlbl">시험일</div><div class="dval">${cfg.examDate||'-'} <span style="color:${ddNum<=7?'#c62828':'#1a237e'};font-size:14px">${dd}</span></div></div>
+      <div class="detail-item"><div class="dlbl">전체 완료율</div><div class="dval" style="color:${overallPct>=80?'#2e7d32':overallPct>=50?'#f57f17':'#c62828'}">${overallPct}% (${completedDays}/${totalDays}일)</div></div>
+    </div>
+
+    ${d.subjects?.length ? `
+    <div style="margin-bottom:14px">
+      <div style="font-weight:700;font-size:14px;margin-bottom:8px">📚 과목 목록</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px">
+        ${d.subjects.map((s,i)=>`<span style="background:${COLORS[i%COLORS.length]}20;color:${COLORS[i%COLORS.length]};padding:4px 10px;border-radius:8px;font-size:12px;font-weight:600;border:1px solid ${COLORS[i%COLORS.length]}50">${s.name}: ${s.startNo}~${s.endNo}${s.unit}</span>`).join('')}
+      </div>
+    </div>` : ''}
+
+    <div style="font-weight:700;font-size:14px;margin-bottom:8px">📅 날짜별 학습 현황</div>
+    ${rows.length ? `
+    <div style="overflow-x:auto">
+      <table class="day-table">
+        <thead>
+          <tr>
+            <th style="width:110px">날짜</th>
+            <th>학습 과목</th>
+            <th style="width:80px">상태</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rows.map(({ds,d2,tasks}) => {
+            const done = tasks.filter(t=>d.checkIns?.[ds]?.[t.key]).length;
+            const total = tasks.length;
+            const isToday = ds===todayStr;
+            const future = ds > todayStr;
+            let badge, badgeCls;
+            if(future) { badge='예정'; badgeCls='badge-future'; }
+            else if(done===total) { badge='완료 ✓'; badgeCls='badge-done'; }
+            else if(done>0) { badge=`${done}/${total}`; badgeCls='badge-part'; }
+            else { badge='미완료'; badgeCls='badge-miss'; }
+
+            return `<tr${isToday?' class="today-row"':''}>
+              <td style="white-space:nowrap">${fmtKo(d2)}${isToday?'<br><span style="font-size:10px;color:#e65100">▶ 오늘</span>':''}</td>
+              <td>
+                ${tasks.map(t => {
+                  const checked=!!(d.checkIns?.[ds]?.[t.key]);
+                  const timeStr = d.checkIns?.[ds]?.[t.key+'_t']||'';
+                  return `<span class="tag chk-tag" style="background:${checked?'#e8f5e9':'#fce4ec'};color:${checked?'#2e7d32':'#c62828'};border:1px solid ${checked?'#a5d6a7':'#ef9a9a'}" onclick="toggleAdminCheck('${studentDocId}','${ds}','${t.key}')"><span class="chk-box">${checked?'☑':'☐'}</span><span>${t.name}: ${t.from}~${t.to}${t.unit}${timeStr?` (${timeStr})`:''}</span></span>`;
+                }).join('')}
+              </td>
+              <td><span class="badge ${badgeCls}">${badge}</span></td>
+            </tr>`;
+          }).join('')}
+        </tbody>
+      </table>
+    </div>` : '<p style="color:#999;font-size:14px">기록 없음</p>'}
+  `;
+
+  document.getElementById('modal').classList.add('show');
+};
+
+// ===== ADMIN: TOGGLE STUDENT CHECK =====
+window.toggleAdminCheck = async function(studentDocId, ds, key) {
+  const student = allStudents.find(s=>s.id===studentDocId);
+  if(!student) return;
+  const d = student.data;
+  if(!d.checkIns) d.checkIns = {};
+  if(!d.checkIns[ds]) d.checkIns[ds] = {};
+  const was = !!d.checkIns[ds][key];
+  const updates = {};
+  if(!was) {
+    const n = new Date();
+    const ts = `${n.getHours()}:${String(n.getMinutes()).padStart(2,'0')}`;
+    d.checkIns[ds][key] = true;
+    d.checkIns[ds][key+'_t'] = ts;
+    updates[`checkIns.${ds}.${key}`] = true;
+    updates[`checkIns.${ds}.${key}_t`] = ts;
+  } else {
+    d.checkIns[ds][key] = false;
+    d.checkIns[ds][key+'_t'] = '';
+    updates[`checkIns.${ds}.${key}`] = false;
+    updates[`checkIns.${ds}.${key}_t`] = '';
+  }
+
+  openDetail(studentDocId);
+  filterStudents();
+  updateStats();
+
+  try {
+    await updateDoc(doc(db,'EDEN_MAP_EXAM',studentDocId), updates);
+  } catch(e) {
+    console.error(e);
+    alert('업데이트 실패: ' + e.message);
+  }
+};
+
+window.closeModal = function() {
+  document.getElementById('modal').classList.remove('show');
+};
+
+document.getElementById('modal').addEventListener('click', e => {
+  if(e.target===document.getElementById('modal')) window.closeModal();
+});
+</script>
+</body>
+</html>
